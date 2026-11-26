@@ -52,6 +52,32 @@ git clone <repo-url> ~/AppData/Local/nvim
 
 Open Neovim -- Lazy.nvim will bootstrap itself and install all plugins automatically.
 
+**Per-PC overrides (`lua/lars/local.lua`, gitignored):** a few settings describe one machine rather than the config, so they live in a gitignored `lua/lars/local.lua` returning a table. Modules read it via `pcall(require, 'lars.local')`; absent keys fall back to the defaults baked into the code.
+
+| Key | Used by | Purpose |
+|-----|---------|---------|
+| `vs_env` | `lua/lars/vsenv.lua` | VS/MSVC/Windows SDK paths handed to roslyn and axsg_lsp — must match the local Visual Studio installation |
+| `xaml2png` | `lua/lars/xaml-preview.lua` | Location of the `xaml2png.exe` used for the XAML image preview |
+| `smartargs` | `lua/lars/smartargs.lua` | Its presence *enables* SmartArgs on this PC (see [SmartArgs](#smartargs--debug-command-line-args)) |
+
+Example:
+
+```lua
+return {
+	vs_env = {
+		VSINSTALLDIR = 'C:/Program Files/Microsoft Visual Studio/18/Professional/',
+		VCToolsVersion = '14.51.36231',
+	},
+	xaml2png = 'C:/git/xaml2png/bin/publish/xaml2png.exe',
+	smartargs = {
+		args_file = 'C:/git/DentalCADWithDentalBase.args.json',
+		sln_name = 'DentalCADWithDentalBase.sln',
+		apply_project = 'DentalCADApp.csproj',
+		apply_profile = 'DentalCADApp',
+	},
+}
+```
+
 ---
 
 ## Editor
@@ -94,7 +120,11 @@ File finding and grep are powered by [fff.nvim](https://github.com/dmtrKovalenko
 | `<leader>fd` | Diagnostics |
 | `<leader>fu` | Buffers |
 
-Git pickers (`<leader>fl`, `<leader>fb`, `<leader>fS`, `<leader>fc`, `<leader>fB`) are covered under [Git](#git).
+Inside any picker, `<C-w><` narrows the result list stepwise — normal → half → collapsed — and `<C-w>>` widens it back (normal → collapsed → half, wrapping). In the half state file pickers show only file names (no paths); collapsed hides the list, leaving the input row on top and a full-width preview below (`lua/lars/snacks-width.lua`).
+
+`<C-w>` in the picker's insert-mode input no longer has snacks' WORD-level delete-word override — it waits `timeoutlen` and then falls through to nvim's builtin `i_CTRL-W` (deletes a word, not a WORD), keeping `<C-w>` usable as a keymap prefix.
+
+Git pickers (`<leader>fl`, `<leader>fb`, `<leader>fB`, `<leader>fS`, `<leader>fc`) are covered under [Git](#git).
 
 ### Harpoon -- File Bookmarks
 
@@ -114,6 +144,29 @@ Git pickers (`<leader>fl`, `<leader>fb`, `<leader>fS`, `<leader>fc`, `<leader>fB
 
 > `lua/plugins/navigation/flash.lua`
 > Jump anywhere on screen with a short label: `s` to jump, `S` for treesitter selection.
+
+### Tab Page Navigation
+
+> `lua/lars/keymap.lua`
+> Browser-style navigation of Neovim's tab pages (e.g. the tab `:DiffViewOpen` opens with its diff windows).
+
+| Key | Action |
+|-----|--------|
+| `<C-S-1>` … `<C-S-9>` | Goto tab page 1 … 9 |
+| `<C-S-h>` / `<C-S-l>` | Previous / next tab page |
+| `<C-S-q>` | Close current tab page |
+
+> **WezTerm**: these require `enable_kitty_keyboard = true` in `~/.wezterm.lua`.
+> In legacy terminal mode `Ctrl+Shift+key` sends the same bytes as `Ctrl+key`,
+> so the combo can't reach Neovim at all (same reason `<C-S-o>`/`<C-S-i>` need it).
+> `~/.wezterm.lua` disables WezTerm's default `Ctrl+Shift+1..9` (terminal tabs),
+> `Ctrl+Shift+L` (debug overlay) and `Ctrl+Shift+Q` (terminal-tab close) so
+> those keys pass through to Neovim. Terminal tabs live on the `Ctrl+Alt`
+> family: `Ctrl+Alt+H/L` (prev/next), `Ctrl+Alt+1..9`, `Ctrl+Alt+T` (new named
+> tab), `Ctrl+Alt+R` (rename), `Ctrl+Alt+W` (close).
+> The protocol also encodes a bare `Esc` as `CSI 27 u`, which apps inside
+> `:terminal` (e.g. the sidekick's Claude Code session) don't parse — the
+> terminal-mode `<Esc>` keymap therefore sends the job a raw single-byte Esc.
 
 ---
 
@@ -189,7 +242,7 @@ Powered by vim-fugitive, with commit history and a full interactive-rebase workf
 | `<c-r>r` | Rebase the current branch **onto** the commit under the cursor |
 | `<c-g>` | Switch which submodule's log is shown |
 
-Other git pickers: `<leader>fi` (rebase status -- see below), `<leader>fb` (branches), `<leader>fS` (status), `<leader>fc` (current file's log), `<leader>fB` (open commit in browser).
+Other git pickers: `<leader>fi` (rebase status -- see below), `<leader>fb` (branches, incl. remotes), `<leader>fB` (branches, local only), `<leader>fS` (status), `<leader>fc` (current file's log), `<leader>gh` (open repo/commit in browser).
 
 ### Interactive rebase -- prepare in the picker, run on `<c-r>i`
 
@@ -242,7 +295,7 @@ While a rebase is running the status line shows **`⟳ rebase 2/4`** (from git's
 |-----|--------|
 | `<Space>gS` | Commit in selected dirty submodules, then update parent refs |
 | `<Space>gC` | Checkout (or create) a branch in selected submodules |
-| `<Space>gp` | Cherry-pick a commit from any branch (`<c-s>`/`<c-a>`/`<c-g>` switch submodule) |
+| `<Space>gp` | Cherry-pick a commit from any branch (preview: branch log / commit diff; `<c-s>`/`<c-a>`/`<c-g>` switch submodule) |
 
 ---
 
@@ -284,6 +337,38 @@ While a rebase is running the status line shows **`⟳ rebase 2/4`** (from git's
 
 > `lua/lars/compiler.lua`
 > On `:Make`/`:make` (via `QuickFixCmdPre`), reads the Makefile in `cwd` and detects all build tools used (cargo, dotnet, msbuild, gcc/g++, cmake). Combines their `errorformat` patterns so the quickfix list correctly parses output from any tool. Follows `$(MAKE) -C` delegations to subfolder Makefiles. Supports `GNUmakefile`, `Makefile`, and `makefile`. Includes extra patterns for `dotnet test` failure output.
+
+### SmartArgs -- Debug Command Line Args
+
+> `lua/lars/smartargs.lua` -- config-local module (not a plugin)
+> A Neovim frontend for the Visual Studio "Smart Command Line Args" extension store: a floating tree of every project, argument group and entry with checkboxes, editable in place, with the active set applied to VS builds from one key.
+>
+> **Opt-in per PC**: the args-file path and solution/project names are checkout-specific, so SmartArgs only activates on machines that declare a `smartargs` table in the gitignored `lua/lars/local.lua` (see [Installation](#installation)). Without it the module stays inert -- no command, no keymap.
+
+| Key | Action |
+|-----|--------|
+| `<leader>aa` | Open the SmartArgs tree (also `:SmartArgs`) |
+
+Inside the tree buffer:
+
+| Key | Action |
+|-----|--------|
+| `<CR>` | Toggle an entry / a whole group (groups derive `[x]` / `[-]` / `[ ]` from their children) |
+| `a` / `A` | Add an argument entry / an argument group under the cursor |
+| `d` | Delete the entry or group under the cursor (groups ask for confirmation) |
+| `s` or `:w` | Save args.json in the extension's exact byte format |
+| `p` | Write the joined active args into launchSettings.json (`:SmartArgsApply`) |
+| `y` | Yank the joined active args to the clipboard (`:SmartArgsYank`) |
+| `R` | Reload from disk |
+| `q` / `<Esc>` | Close |
+
+**How the pieces fit together:**
+
+- **Files**: the tree lives in `args.json` (VS extension format, FileVersion 2). The nvim active set is kept in a sidecar `DentalCADWithDentalBase.args.nvim.json` next to it, so the extension's file only changes when `DefaultChecked` sync adds flags on save.
+- **VS bridge**: on save, the nvim active set is mirrored into each entry's `DefaultChecked` flag. In Visual Studio, right-click in the args tool window -> "Reset to default checked" adopts exactly that set. The extension stays installed and remains the injector at F5.
+- **Apply** writes the joined active args into `profiles.DentalCADApp.commandLineArgs` in `<workspace>/DentalCAD/DentalCADApp/Properties/launchSettings.json`, preserving siblings (`commandName`, `debugEngines`). Note VS F5 applies the extension's checked items *on top of* launchSettings args -- use one source at a time.
+- **External-change guard**: the extension rewrites args.json spontaneously (it once collapsed the file). The module captures the mtime at load and refuses to save over external changes; `R` reloads after a prompt.
+- **Editing**: command text after the `[x]` checkbox is freely editable and synced into the model on save. Manually typed lines are ignored with a notice -- structural changes go through `a` / `A` / `d` only.
 
 ---
 
@@ -333,6 +418,8 @@ For other prompts or interactive sessions, use `<leader>ap`.
 
 > Buffer-local `<leader>cm` in `gitcommit` buffers
 > Asks Claude (in non-interactive `claude -p --model sonnet` mode) to draft a Conventional Commits message from the staged diff, then inserts it above the `#` comment lines. Handles amend commits by diffing against `HEAD~`. Avoids the sidekick CLI window because fugitive's commit floats interact badly with vsplits, and `nvim_put`'s bracketed paste makes auto-submit unreliable.
+>
+> Text typed above the `#` comment lines before invoking `<leader>cm` is passed to Claude as extra instructions/draft context (e.g. *"mention the breaking API change"*, *"keep the existing subject line"*); the generated message replaces that text. On amends the prefilled old message is included as the draft to revise. Avoid starting such lines with `#` — that begins git's comment block.
 
 ---
 
@@ -380,16 +467,20 @@ nvim --headless -u tests/minimal_init.lua +"lua require('plenary.busted').run('t
 
 | Spec file | Tests | What it verifies |
 |-----------|-------|-----------------|
-| `keymap_spec.lua` | 32 | Global keymaps (keymap.lua + LSP diagnostics + fold commands) |
-| `plugin_keymap_spec.lua` | 176 | Plugin keymaps (snacks/fff pickers, Harpoon, DAP, etc.) |
-| `options_spec.lua` | 14 | Editor options (tabstop, scrolloff, etc.) |
+| `keymap_spec.lua` | 63 | Global keymaps (keymap.lua + LSP diagnostics + fold commands + tab page navigation) |
+| `plugin_keymap_spec.lua` | 187 | Plugin keymaps (snacks/fff pickers, Harpoon, DAP, etc.) |
+| `options_spec.lua` | 19 | Editor options (tabstop, scrolloff, etc.) |
 | `alternate_spec.lua` | 18 | Alternate file navigation (test/source, view/viewmodel, header/source, interface, xaml/codebehind, base class) |
-| `behavior_spec.lua` | 3 | Feedkeys behavioral tests (yank, quickfix, scroll) |
-| `plugin_smoke_spec.lua` | 24 | Plugin load + API smoke tests |
+| `behavior_spec.lua` | 6 | Feedkeys behavioral tests (yank, quickfix incl. item delete, scroll) |
+| `plugin_smoke_spec.lua` | 65 | Plugin load + API smoke tests |
 | `dispatch_notify_spec.lua` | -- | Dispatch/notify-based test coverage |
 | `snacks_rebase_spec.lua` | 27 | Interactive-rebase workflow: repo scoping, todo seed/reorder/split, moved-commit detection, mark badges, in-progress detection + step parsing, lualine progress |
 | `snacks_submodule_spec.lua` | 18 | Submodule-aware picker wrapper |
 | `git_amend_spec.lua` | 11 | Commit-float amend diff + soft-reset message pre-fill |
+| `smartargs_spec.lua` | 27 | Smart Command Line Args: byte-exact parse/serialize, toggle model, launchSettings apply, store/sidecar + mtime guard, buffer UI |
+| `snacks-width_spec.lua` | 18 | Picker result-list width cycling (normal/half/collapsed states) |
+| `jump_spec.lua` | 3 | Cross-file jumplist navigation (<C-S-o>/<C-S-i>) |
+| `vsenv_spec.lua` | 5 | Shared VS/MSVC env (lua/lars/vsenv.lua) + per-PC local.lua overrides |
 
 **LSP integration tests** (separate runner -- needs event loop, ~60s per server):
 
