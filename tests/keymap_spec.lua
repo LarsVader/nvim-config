@@ -40,6 +40,18 @@ describe("global keymaps", function()
             assert.is_not_nil(km.desc:lower():find("scroll up"), "desc missing 'scroll up'")
         end)
 
+        it("older cross-file jumplist position <C-S-O>", function()
+            local km = h.find_keymap("n", "<C-S-O>")
+            assert.is_not_nil(km, "<C-S-O> not found")
+            assert.is_not_nil(km.desc:lower():find("older"), "desc missing 'older'")
+        end)
+
+        it("newer cross-file jumplist position <C-S-I>", function()
+            local km = h.find_keymap("n", "<C-S-I>")
+            assert.is_not_nil(km, "<C-S-I> not found")
+            assert.is_not_nil(km.desc:lower():find("newer"), "desc missing 'newer'")
+        end)
+
         it("next quickfix <leader>n", function()
             local km = h.find_keymap("n", "<leader>n")
             assert.is_not_nil(km, "<leader>n not found")
@@ -152,6 +164,38 @@ describe("global keymaps", function()
         end
     end)
 
+    -- Tab page navigation
+    describe("tab page navigation", function()
+        it("previous tab page <C-S-H>", function()
+            local km = h.find_keymap("n", "<C-S-H>")
+            assert.is_not_nil(km, "<C-S-H> not found")
+            assert.is_not_nil(km.desc:lower():find("previous"), "desc missing 'previous'")
+            assert.is_not_nil(km.desc:lower():find("tab"), "desc missing 'tab'")
+        end)
+
+        it("next tab page <C-S-L>", function()
+            local km = h.find_keymap("n", "<C-S-L>")
+            assert.is_not_nil(km, "<C-S-L> not found")
+            assert.is_not_nil(km.desc:lower():find("next"), "desc missing 'next'")
+            assert.is_not_nil(km.desc:lower():find("tab"), "desc missing 'tab'")
+        end)
+
+        it("close tab page <C-S-Q>", function()
+            local km = h.find_keymap("n", "<C-S-Q>")
+            assert.is_not_nil(km, "<C-S-Q> not found")
+            assert.is_not_nil(km.desc:lower():find("close"), "desc missing 'close'")
+            assert.is_not_nil(km.desc:lower():find("tab page"), "desc missing 'tab page'")
+        end)
+
+        for n = 1, 9 do
+            it("goto tab page " .. n .. " <C-S-" .. n .. ">", function()
+                local km = h.find_keymap("n", "<C-S-" .. n .. ">")
+                assert.is_not_nil(km, "<C-S-" .. n .. "> not found")
+                assert.is_not_nil(km.desc:lower():find("tab page " .. n), "desc missing 'tab page " .. n .. "'")
+            end)
+        end
+    end)
+
     -- Insert mode keymaps
     describe("insert mode", function()
         it("exit insert and undo <C-c>", function()
@@ -180,6 +224,14 @@ describe("global keymaps", function()
             local km = h.find_keymap("t", "<S-BS>")
             assert.is_not_nil(km, "<S-BS> not found in terminal mode")
             assert.is_not_nil(km.desc:lower():find("delete word"), "desc missing 'delete word'")
+        end)
+    end)
+
+    describe("terminal mode esc pass-through", function()
+        it("raw esc to terminal <Esc>", function()
+            local km = h.find_keymap("t", "<Esc>")
+            assert.is_not_nil(km, "<Esc> not found in terminal mode")
+            assert.is_not_nil(km.desc:lower():find("raw esc"), "desc missing 'raw esc'")
         end)
     end)
 

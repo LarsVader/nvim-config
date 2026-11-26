@@ -65,8 +65,18 @@ end, { desc = "Pass Shift+Tab to terminal (Claude mode switch, etc.)" })
 vim.keymap.set('t', '<M-p>', function()
     vim.api.nvim_chan_send(vim.b.terminal_job_id, '\27p')
 end, { desc = "Pass Alt+P to terminal (Claude model switch)" })
+-- Send a bare Esc byte to the terminal job. With the kitty keyboard protocol
+-- Esc otherwise reaches :terminal apps as "CSI 27 u", which legacy CLIs
+-- (e.g. the Claude Code CLI in the sidekick) only understand as the
+-- single-byte Esc.
+vim.keymap.set('t', '<Esc>', function()
+    vim.api.nvim_chan_send(vim.b.terminal_job_id, '\27')
+end, { desc = "Send raw Esc to terminal (kitty protocol compatibility)" })
 
 vim.keymap.set({'n', 'v'}, '<leader>ml', [[<cmd>compiler dotnet<cr><cmd>Make "\Lofwyr"<CR>]], { desc = "dotnet Make Lofwyr" })
+vim.keymap.set({'n', 'v'}, '<leader>mm', [[<cmd>Make<CR>]], { desc = "Make" })
+vim.keymap.set({'n', 'v'}, '<leader>mr', [[<cmd>Make run<CR>]], { desc = "Make run" })
+vim.keymap.set({'n', 'v'}, '<leader>ms', [[<cmd>wa<CR><cmd>Make && Make run<CR>]], { desc = "Make save and start" })
 
 -- Alternate file navigation (test <-> source, view/page <-> viewmodel)
 local alt = require('lars.alternate')
@@ -127,6 +137,37 @@ vim.keymap.set('n', '<C-d>', '<C-d>', { desc = "Scroll down half page" })
 vim.keymap.set('n', '<C-u>', '<C-u>', { desc = "Scroll up half page" })
 vim.keymap.set('n', '<C-f>', '<C-f>', { desc = "Scroll down full page" })
 vim.keymap.set('n', '<C-b>', '<C-b>', { desc = "Scroll up full page" })
+
+-- Cross-file jumplist navigation
+local jump = require('lars.jump')
+vim.keymap.set('n', '<C-S-o>', jump.older, { desc = "Jump to older position in another file" })
+vim.keymap.set('n', '<C-S-i>', jump.newer, { desc = "Jump to newer position in another file" })
+
+-- Tab page navigation (e.g. DiffView opens its diff in a new tab page).
+-- Requires the kitty keyboard protocol (WezTerm: enable_kitty_keyboard = true),
+-- since Ctrl+Shift combos are indistinguishable from Ctrl-only in legacy mode.
+local function goto_tab(n)
+    if vim.fn.tabpagenr('$') < n then
+        vim.notify('No tab page ' .. n, vim.log.levels.WARN)
+        return
+    end
+    vim.cmd('tab' .. n)
+end
+
+for n = 1, 9 do
+    vim.keymap.set('n', '<C-S-' .. n .. '>', function()
+        goto_tab(n)
+    end, { desc = 'Goto tab page ' .. n })
+end
+vim.keymap.set('n', '<C-S-h>', '<cmd>tabprevious<CR>', { desc = 'Previous tab page' })
+vim.keymap.set('n', '<C-S-l>', '<cmd>tabnext<CR>', { desc = 'Next tab page' })
+vim.keymap.set('n', '<C-S-q>', function()
+    if vim.fn.tabpagenr('$') > 1 then
+        vim.cmd('tabclose')
+    else
+        vim.notify('Only one tab page', vim.log.levels.WARN)
+    end
+end, { desc = 'Close current tab page' })
 
 -- Toggle editorconfig (e.g. to keep trailing whitespace)
 vim.keymap.set('n', '<leader>we', function()
