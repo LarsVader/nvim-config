@@ -21,6 +21,13 @@ describe("behavior", function()
         end)
     end)
 
+    -- getqflist() returns the items as a bare List on some Neovim versions
+    -- and as { items = ..., title = ... } on others — normalize both.
+    local function qf_items()
+        local l = vim.fn.getqflist()
+        return type(l.items) == "table" and l.items or l
+    end
+
     describe("quickfix navigation", function()
         it("<leader>n moves to next quickfix item", function()
             -- Create two temp files with content so quickfix entries are valid
@@ -45,6 +52,52 @@ describe("behavior", function()
             -- Cleanup
             vim.fn.delete(f1)
             vim.fn.delete(f2)
+        end)
+
+        it("<leader>cd deletes the current quickfix item and jumps to next", function()
+            local f1 = vim.fn.tempname() .. ".txt"
+            local f2 = vim.fn.tempname() .. ".txt"
+            local f3 = vim.fn.tempname() .. ".txt"
+            vim.fn.writefile({"line one"}, f1)
+            vim.fn.writefile({"line two"}, f2)
+            vim.fn.writefile({"line three"}, f3)
+
+            vim.fn.setqflist({
+                { filename = f1, lnum = 1, text = "first" },
+                { filename = f2, lnum = 1, text = "second" },
+                { filename = f3, lnum = 1, col = 4, text = "third" },
+            })
+            vim.cmd("copen")
+            local qf_win
+            for _, w in ipairs(vim.api.nvim_list_wins()) do
+                if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "qf" then
+                    qf_win = w
+                end
+            end
+            assert.is_not_nil(qf_win, "quickfix window should be open")
+            vim.api.nvim_win_set_cursor(qf_win, { 2, 0 })
+
+            h.feed(" cd") -- <leader>cd
+            vim.cmd("redraw")
+
+            local items = qf_items()
+            assert.equals(2, #items, "list should have 2 items after deleting the 2nd")
+            assert.equals("first", items[1].text, "first entry should be unchanged")
+            assert.equals("third", items[2].text, "third entry should have slid into second slot")
+
+            -- jumped to the item that slid into the deleted slot
+            assert.equals(f3, vim.fn.expand("%:p"), "should now be in the next item's file")
+            assert.equals(1, vim.fn.line("."), "cursor should be on the item's line")
+            assert.equals(4, vim.fn.col("."), "cursor should be on the item's column")
+
+            -- coming back to the list keeps the cursor on the jumped-to entry
+            vim.cmd("cclose")
+            vim.cmd("cwindow")
+            assert.equals(2, vim.fn.line("."), "list cursor should be on the jumped-to entry")
+            vim.cmd("cclose")
+            vim.fn.delete(f1)
+            vim.fn.delete(f2)
+            vim.fn.delete(f3)
         end)
     end)
 

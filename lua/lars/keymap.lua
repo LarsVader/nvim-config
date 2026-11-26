@@ -7,6 +7,48 @@ vim.keymap.set('n', '<c-u>', '<c-u>zz', { desc = "Scroll up, keep cursor centere
 vim.keymap.set('n', '<leader>n', ':cnext<CR>', { desc = "Next quickfix item" })
 vim.keymap.set('n', '<leader>N', ':cprev<CR>', { desc = "Previous quickfix item" })
 vim.keymap.set('n', '<leader>cc', ':cclose<CR>', { desc = "Close quickfix window" })
+-- Window number of the quickfix window (filetype 'qf'), 0 if not open.
+local function quickfix_win()
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'qf' then
+            return w
+        end
+    end
+    return 0
+end
+
+vim.keymap.set('n', '<leader>cd', function()
+    -- Only works with the quickfix window open: the item under its cursor
+    -- (line N == item N) is the one to remove.
+    local qf_win = quickfix_win()
+    if qf_win == 0 then
+        vim.notify('Quickfix window is not open', vim.log.levels.WARN)
+        return
+    end
+
+    -- Neovim's getqflist() returns the items as a bare list
+    local items = vim.fn.getqflist()
+    local idx = math.min(vim.api.nvim_win_get_cursor(qf_win)[1], #items)
+
+    table.remove(items, idx)
+    vim.fn.setqflist(items, 'r')
+
+    -- Jump to the entry that slid into the deleted slot. :cc also tracks
+    -- the current entry, so the list cursor is on that line again when
+    -- the quickfix window is reopened.
+    if #items > 0 then
+        vim.cmd("cc" .. math.min(idx, #items))
+    end
+end, { desc = "Delete current quickfix item and jump to next" })
+vim.keymap.set('n', '<leader>cr', function()
+    local root = vim.fn.systemlist('git rev-parse --show-toplevel')[1]
+    local qf_file = root .. '/claude_qf.lua'
+    if vim.fn.filereadable(qf_file) == 1 then
+        dofile(qf_file)
+    else
+        vim.notify('No claude_qf.lua found in repo root', vim.log.levels.WARN)
+    end
+end, { desc = "Reload Claude code review into quickfix" })
 
 vim.keymap.set({'n', 'v'}, '<leader>y', '"*y', { desc = "Yank to system clipboard" })
 vim.keymap.set({'n', 'v'}, '<leader>p', '"+p', { desc = "Paste from system clipboard" })
