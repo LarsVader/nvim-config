@@ -606,4 +606,16 @@ describe("plugin keymaps", function()
             end)
         end
     end)
+
+    describe("smartargs", function()
+        -- Config-local module (lua/lars/smartargs.lua). Opt-in per PC via
+        -- gitignored lua/lars/local.lua (see init.lua): only machines that
+        -- configure it register the command + keymap.
+        it("<leader>aa registered iff SmartArgs is configured on this PC", function()
+            local ok, cfg = pcall(require, "lars.local")
+            local configured = ok and type(cfg) == "table" and cfg.smartargs ~= nil
+            assert.are.equal(configured, h.has_keymap("n", "<leader>aa"),
+                "<leader>aa presence must match local.lua smartargs configuration")
+        end)
+    end)
 end)

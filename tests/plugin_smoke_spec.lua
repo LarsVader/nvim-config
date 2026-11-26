@@ -624,4 +624,46 @@ describe("plugin smoke tests", function()
                 "cmd should reference lua-language-server, got: " .. tostring(cfg.cmd[1]))
         end)
     end)
+
+    describe("smartargs", function()
+        -- Config-local module (lua/lars/smartargs.lua), no lazy plugin spec.
+        it("module loads without error", function()
+            local ok, err = pcall(require, "lars.smartargs")
+            assert.is_true(ok, "lars.smartargs failed to require: " .. tostring(err))
+        end)
+
+        it("commands are registered at startup iff SmartArgs is configured", function()
+            -- SmartArgs is opt-in per PC (gitignored lua/lars/local.lua):
+            -- only configured machines register the commands + keymap.
+            local ok, cfg = pcall(require, "lars.local")
+            local configured = ok and type(cfg) == "table" and cfg.smartargs ~= nil
+            assert.are.equal(configured, vim.fn.exists(":SmartArgs") > 0, ":SmartArgs")
+            assert.are.equal(configured, vim.fn.exists(":SmartArgsYank") > 0, ":SmartArgsYank")
+            assert.are.equal(configured, vim.fn.exists(":SmartArgsApply") > 0, ":SmartArgsApply")
+        end)
+
+        it("setup() with a fixture args_file does not error", function()
+            local M = require("lars.smartargs")
+            local tmp = vim.fn.stdpath("config"):gsub("\\", "/")
+                .. "/tests/_tmp_smartargs_smoke"
+            vim.fn.delete(tmp, "rf")
+            vim.fn.mkdir(tmp, "p")
+            local fixture = tmp .. "/DentalCADWithDentalBase.args.json"
+            local f = io.open(fixture, "wb")
+            assert.is_not_nil(f, "failed to write smoke fixture")
+            f:write('{"FileVersion":2,"ProjectArguments":[]}')
+            f:close()
+            local ok, err = pcall(M.setup, {
+                args_file = fixture,
+                sln_name = "X.sln",
+                apply_project = "App.csproj",
+                apply_profile = "App",
+                apply_on_save = false,
+            })
+            -- Restore the real config (setup() with no args = defaults)
+            M.setup()
+            vim.fn.delete(tmp, "rf")
+            assert.is_true(ok, "smartargs setup errored: " .. tostring(err))
+        end)
+    end)
 end)
