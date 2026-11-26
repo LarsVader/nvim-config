@@ -425,6 +425,35 @@ describe("plugin keymaps", function()
             vim.api.nvim_buf_delete(buf, { force = true })
             assert.is_true(found, "<leader>cm not registered for gitcommit buffer")
         end)
+
+        it("<leader>cm FileType autocmd snapshots amend state from disk", function()
+            -- Amend detection reads the prefill out of the file ONCE, when the
+            -- gitcommit buffer opens (disk still holds git's untouched prefill
+            -- then), and caches it in a buffer var. Later user edits must not
+            -- skew the detection that picks the diff range — once the user's
+            -- own notes land on disk they'd be indistinguishable from a
+            -- prefilled amend message.
+            local amend_path = vim.fn.tempname() .. "_COMMIT_EDITMSG"
+            vim.fn.writefile({ "old subject", "", "old body", "" }, amend_path)
+            local amend_buf = vim.api.nvim_create_buf(false, false)
+            vim.api.nvim_buf_set_name(amend_buf, amend_path)
+            vim.bo[amend_buf].filetype = "gitcommit"
+
+            local fresh_path = vim.fn.tempname() .. "_COMMIT_EDITMSG"
+            vim.fn.writefile({ "# Please enter the commit message", "# On branch main" }, fresh_path)
+            local fresh_buf = vim.api.nvim_create_buf(false, false)
+            vim.api.nvim_buf_set_name(fresh_buf, fresh_path)
+            vim.bo[fresh_buf].filetype = "gitcommit"
+
+            local amend, fresh = vim.b[amend_buf].sidekick_amend, vim.b[fresh_buf].sidekick_amend
+            vim.api.nvim_buf_delete(amend_buf, { force = true })
+            vim.api.nvim_buf_delete(fresh_buf, { force = true })
+            vim.fn.delete(amend_path)
+            vim.fn.delete(fresh_path)
+
+            assert.is_true(amend, "prefilled message should snapshot as amend")
+            assert.is_false(fresh, "comment-only prefill should snapshot as non-amend")
+        end)
     end)
 
     describe("termcontrol", function()

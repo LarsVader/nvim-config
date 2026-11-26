@@ -2,7 +2,9 @@
 -- the keys we used to drive claude-code so muscle memory carries over.
 -- Buffer-local <leader>cm in gitcommit buffers: ask Claude (in non-interactive
 -- print mode) to generate a commit message, then insert it above the `#`
--- comment lines. We avoid the sidekick CLI window here because:
+-- comment lines. Text typed above those comment lines (extra instructions, a
+-- draft, or an amend's prefilled old message) is passed to Claude as context
+-- and replaced by the response. We avoid the sidekick CLI window here because:
 --   1. fugitive's commit layout uses floating windows that hide a vsplit.
 --   2. nvim_put's bracketed paste makes sidekick's auto-submit unreliable.
 -- Hash of git's empty tree, used to diff a root commit's content.
@@ -23,7 +25,10 @@ end
 
 -- Detect amend by reading COMMIT_EDITMSG from disk: git pre-fills the previous
 -- commit message there before invoking the editor. Reading the file (rather
--- than the buffer) is robust against fugitive's float reshuffling.
+-- than the buffer) is robust against fugitive's float reshuffling — but only
+-- valid before the user edits: once their own notes have been written to disk
+-- they are indistinguishable from a prefill. So this only runs at FileType
+-- time (snapshot into a buffer variable) and as a fallback.
 local function is_amend(path)
     local f = io.open(path, "r")
     if not f then return false end
@@ -33,6 +38,22 @@ local function is_amend(path)
     end
     f:close()
     return false
+end
+
+-- Collect the user-editable message area from the BUFFER: every line above
+-- the first `#` comment line, with trailing blank lines stripped. Empty for a
+-- fresh commit the user hasn't touched; otherwise whatever they typed there
+-- (instructions, a draft) or the prefilled previous message of an amend.
+local function message_area(bufnr)
+    local area = {}
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)) do
+        if line:match("^#") then break end
+        area[#area + 1] = line
+    end
+    while #area > 0 and area[#area]:match("^%s*$") do
+        area[#area] = nil
+    end
+    return table.concat(area, "\n")
 end
 
 local function send_commit_prompt(bufnr)
@@ -49,8 +70,14 @@ local function send_commit_prompt(bufnr)
 
     -- Amend → diff the full new commit (HEAD's tree + index) vs its parent so
     -- Claude sees the complete picture, including any newly-staged work on top
-    -- of the original commit. Regular commit → just staged changes.
-    local amend = is_amend(path)
+    -- of the original commit. Regular commit → just staged changes. The flag
+    -- comes from the open-time snapshot (see the FileType autocmd below);
+    -- re-detecting from disk here would misread user notes saved to the file
+    -- as a prefilled amend message, so the disk read is only a fallback.
+    local amend = vim.b[bufnr].sidekick_amend
+    if amend == nil then
+        amend = is_amend(path)
+    end
     local diff, err
     if amend then
         diff, err = git(worktree, "diff", "--cached", amend_base(worktree))
@@ -66,18 +93,36 @@ local function send_commit_prompt(bufnr)
         return
     end
 
+    -- Whatever sits above the `#` comments (the user's instructions or draft,
+    -- or an untouched amend prefill) rides along as context. It is replaced by
+    -- the response, so Claude is told nothing in it survives implicitly.
+    local notes = message_area(bufnr)
+
     local prompt = table.concat({
         "Write a Conventional Commits style commit message for the following ",
         "changes. Subject line under 70 chars in imperative mood. Add a body ",
         "(separated by a blank line) only if the change is non-trivial. ",
         "Return ONLY the message text — no quotes, no backticks, no explanations, ",
-        "no Co-Authored-By footer.\n\n",
-        diff,
+        "no Co-Authored-By footer.",
     })
+    if notes ~= "" then
+        prompt = prompt .. table.concat({
+            "\n\nThe text between the <buffer-notes> tags is the current content ",
+            "of the commit-message editor area (for an amend it starts with the ",
+            "previous message). Anything that reads as an instruction — what to ",
+            "emphasize, tone, format, content — must be followed. Message-like ",
+            "text is the current draft: revise it so it accurately describes the ",
+            "diff below. Your reply will replace this entire area.\n<buffer-notes>\n",
+            notes,
+            "\n</buffer-notes>",
+        })
+    end
+    prompt = prompt .. "\n\n" .. diff
 
     vim.notify(
-        amend and "Generating amended commit message via Claude..."
-              or "Generating commit message via Claude...",
+        (amend and "Generating amended commit message via Claude..."
+              or "Generating commit message via Claude...")
+            .. (notes ~= "" and " (respecting buffer notes)" or ""),
         vim.log.levels.INFO
     )
 
@@ -288,6 +333,12 @@ return {
                 pattern = "gitcommit",
                 group = vim.api.nvim_create_augroup("sidekick_commit_message", { clear = true }),
                 callback = function(ev)
+                    -- Snapshot amend state once, at open time: git pre-fills
+                    -- the previous message for amends, so the file on disk is
+                    -- only the prefill before the user starts editing. Once
+                    -- their own notes have been saved there, re-detecting from
+                    -- disk would misread those notes as a prefilled message.
+                    vim.b[ev.buf].sidekick_amend = is_amend(vim.api.nvim_buf_get_name(ev.buf))
                     vim.keymap.set("n", "<leader>cm", function() send_commit_prompt(ev.buf) end, {
                         buffer = ev.buf,
                         desc = "Commit message via Claude",
