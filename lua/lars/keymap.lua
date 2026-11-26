@@ -128,6 +128,22 @@ vim.keymap.set('n', '<C-u>', '<C-u>', { desc = "Scroll up half page" })
 vim.keymap.set('n', '<C-f>', '<C-f>', { desc = "Scroll down full page" })
 vim.keymap.set('n', '<C-b>', '<C-b>', { desc = "Scroll up full page" })
 
+-- Toggle editorconfig (e.g. to keep trailing whitespace)
+vim.keymap.set('n', '<leader>we', function()
+    vim.g.editorconfig = not vim.g.editorconfig
+
+    if vim.g.editorconfig then
+        -- Re-apply editorconfig
+        vim.cmd("doautocmd BufRead")
+    else
+        -- Reload buffer without it
+        vim.cmd("edit!")
+    end
+
+    vim.notify("editorconfig " .. (vim.g.editorconfig and "enabled" or "disabled"))
+end)
+
+
 -- Misc native commands
 vim.keymap.set('n', '<C-a>', '<C-a>', { desc = "Increment number under cursor" })
 vim.keymap.set('n', '<C-x>', '<C-x>', { desc = "Decrement number under cursor" })

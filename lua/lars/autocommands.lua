@@ -50,9 +50,9 @@ if vim.fn.has("win32") == 1 then
 end
 
 vim.api.nvim_create_autocmd("FileType", {
-	pattern = "cs",
+	pattern = {"cs", "cpp", "h"},
 	callback = function()
-		vim.opt_local.colorcolumn = "100"
+		vim.opt_local.colorcolumn = "125"
 	end,
 })
 

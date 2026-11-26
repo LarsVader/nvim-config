@@ -17,6 +17,7 @@ vim.opt.ignorecase = true
 vim.opt.smartcase = true -- if search term contains upper case letters use case sensitive search
 vim.opt.linebreak = true -- wrap at word boundaries, not mid-word
 vim.o.signcolumn = "yes:1"
+vim.g.editorconfig = true
 
 -- Show invisible characters
 vim.opt.list = true
