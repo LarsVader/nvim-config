@@ -6,14 +6,32 @@ describe("plugin keymaps", function()
     -- for the git/util pickers and fff.nvim (lua/plugins/navigation/fff.lua)
     -- for file finding + live grep. These are the trigger keymaps that
     -- replaced the old telescope <leader>f* set.
+    -- Some picker keys are wired through snacks' own picker config
+    -- (opts.picker.*), not lazy.nvim's `keys`, and only exist inside the
+    -- open picker window -- so we assert against the plugin spec directly
+    -- rather than via has_keymap.
+    local function snacks_picker_opts()
+        h.force_load_plugin("snacks.nvim")
+        for _, spec in ipairs(require("lazy").plugins()) do
+            if spec.name == "snacks.nvim" then
+                assert.is_table(spec.opts, "snacks.nvim opts missing")
+                assert.is_table(spec.opts.picker, "opts.picker missing")
+                return spec.opts.picker
+            end
+        end
+        error("snacks.nvim spec not found")
+    end
+
     describe("snacks/fff pickers", function()
         local keys = {
             { "<C-p>",      "fff find files" },
             { "fg",         "fff live grep" },
             { "<leader>fl", "snacks git log" },
             { "<leader>fb", "snacks git branches" },
+            { "<leader>fB", "snacks git branches local only" },
             { "<leader>fS", "snacks git status" },
             { "<leader>fc", "snacks git log file" },
+            { "<leader>gh", "snacks git browse" },
             { "<leader>fh", "snacks help" },
             { "<leader>fk", "snacks keymaps" },
             { "<leader>fr", "snacks resume" },
@@ -32,19 +50,7 @@ describe("plugin keymaps", function()
     describe("snacks git_log rebase", function()
         -- Rebase keys are wired through snacks' own picker config
         -- (opts.picker.sources.git_log.win.input.keys), not lazy.nvim's `keys`,
-        -- and only exist inside the open picker window -- so we assert against the
-        -- plugin spec directly rather than via has_keymap.
-        local function snacks_picker_opts()
-            h.force_load_plugin("snacks.nvim")
-            for _, spec in ipairs(require("lazy").plugins()) do
-                if spec.name == "snacks.nvim" then
-                    assert.is_table(spec.opts, "snacks.nvim opts missing")
-                    assert.is_table(spec.opts.picker, "opts.picker missing")
-                    return spec.opts.picker
-                end
-            end
-            error("snacks.nvim spec not found")
-        end
+        -- and only exist inside the open picker window -- see snacks_picker_opts.
 
         it("git_rebase / git_rebase_interactive are picker actions", function()
             local picker = snacks_picker_opts()
@@ -123,6 +129,50 @@ describe("plugin keymaps", function()
                 assert.are.same({ "n", "i" }, entry.mode, lhs .. " should bind n+i modes")
             end)
         end
+    end)
+
+    describe("snacks list width cycle", function()
+        -- Width-cycle keys live in opts.picker.win.{input,list}.keys (all
+        -- pickers) and call the toggle_list_width actions, which are wired
+        -- in opts.picker.actions -- see lua/lars/snacks-width.lua
+        local function width_keys(scope)
+            local picker = snacks_picker_opts()
+            local keys = vim.tbl_get(picker, "win", scope, "keys")
+            assert.is_table(keys, "picker " .. scope .. " keys missing")
+            return keys
+        end
+
+        it("toggle_list_width actions exist", function()
+            local picker = snacks_picker_opts()
+            assert.is_function(picker.actions.toggle_list_width, "toggle_list_width action missing")
+            assert.is_function(picker.actions.toggle_list_width_back, "toggle_list_width_back action missing")
+        end)
+
+        for _, scope in ipairs({ "input", "list" }) do
+            it("<c-w>< narrows the width in " .. scope, function()
+                local entry = width_keys(scope)["<c-w><"]
+                assert.is_table(entry, "<c-w>< mapping missing in " .. scope)
+                assert.are.equal("toggle_list_width", entry[1])
+                -- snacks' config pass normalizes mode order, so assert members
+                assert.is_true(vim.tbl_contains(entry.mode, "i"), "missing i mode")
+                assert.is_true(vim.tbl_contains(entry.mode, "n"), "missing n mode")
+            end)
+            it("<c-w>> widens the width in " .. scope, function()
+                local entry = width_keys(scope)["<c-w>>"]
+                assert.is_table(entry, "<c-w>> mapping missing in " .. scope)
+                assert.are.equal("toggle_list_width_back", entry[1])
+                assert.is_true(vim.tbl_contains(entry.mode, "i"), "missing i mode")
+                assert.is_true(vim.tbl_contains(entry.mode, "n"), "missing n mode")
+            end)
+        end
+
+        it("insert-mode <C-w> delete-word map is disabled (it blocks the <c-w> prefix)", function()
+            local picker = snacks_picker_opts()
+            local keys = vim.tbl_get(picker, "win", "input", "keys")
+            -- must be false (absent is not enough -- the stock defaults.lua
+            -- map would be deep-merged back in)
+            assert.is_false(keys["<C-w>"], "<C-w> must be disabled, not left at the stock expr map")
+        end)
     end)
 
     describe("harpoon", function()

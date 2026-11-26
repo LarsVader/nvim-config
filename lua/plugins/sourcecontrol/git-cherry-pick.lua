@@ -1,6 +1,10 @@
 -- Snacks-based cherry-pick picker (was telescope).
 --   <leader>gp  pick a branch, then a commit on it, then cherry-pick it
 --
+-- Previews: the branch list shows the branch's recent log (git_log
+-- previewer), the commit list shows the commit's full diff (git_show
+-- previewer) -- so you see what you are about to cherry-pick.
+--
 -- In a repo with submodules the picker opens scoped to the submodule of
 -- the current buffer and can be re-scoped without leaving the flow:
 --   <C-s>  cycle to next submodule
@@ -51,17 +55,23 @@ local function open_commit_picker(cwd, branch, title)
 	})
 	local items = {}
 	for i, line in ipairs(log) do
+		local hash = line:match("^(%S+)")
 		table.insert(items, {
 			idx = i,
 			text = line,
 			line = line,
-			hash = line:match("^(%S+)"),
+			hash = hash,
+			commit = hash, -- drives the git_show preview (the commit's diff)
+			cwd = cwd,     -- scope the preview to the active submodule
 		})
 	end
 
 	Snacks.picker.pick({
 		title = title,
 		items = items,
+		-- Show the diff of the commit under the cursor (would otherwise
+		-- fall back to the file previewer and error "Item has no `file`").
+		preview = "git_show",
 		format = function(item)
 			return { { item.line } }
 		end,
@@ -93,7 +103,13 @@ cherry_pick_in = function(cwd, git_root, submodules, sm_idx)
 	})
 	local items = {}
 	for i, b in ipairs(branches) do
-		table.insert(items, { idx = i, text = b, branch = b })
+		table.insert(items, {
+			idx = i,
+			text = b,
+			branch = b,
+			commit = b, -- branch name doubles as ref for the git_log preview
+			cwd = cwd,  -- scope the preview to the active submodule
+		})
 	end
 
 	local title = "Cherry-pick: select branch"
@@ -111,6 +127,9 @@ cherry_pick_in = function(cwd, git_root, submodules, sm_idx)
 	local opts = {
 		title = title,
 		items = items,
+		-- Preview the branch's recent log (would otherwise fall back to the
+		-- file previewer and error "Item has no `file`").
+		preview = "git_log",
 		format = function(item)
 			return { { item.branch } }
 		end,

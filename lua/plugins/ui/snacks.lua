@@ -58,6 +58,16 @@ return {
 						-- todo is seeded in that sequence. See lua/lars/snacks-rebase.lua.
 						git_rebase_move_up = function(picker) require("lars.snacks-rebase").move(picker, -1) end,
 						git_rebase_move_down = function(picker) require("lars.snacks-rebase").move(picker, 1) end,
+						-- Cycle the result-list ("left side") width: normal -> half ->
+						-- collapsed -> normal ("<c-w>>" forward, "<c-w><" back, in
+						-- input+list wins). "half" also hides file paths (basename-only
+						-- rows). See lua/lars/snacks-width.lua.
+						toggle_list_width = function(picker)
+							require("lars.snacks-width").cycle(picker)
+						end,
+						toggle_list_width_back = function(picker)
+							require("lars.snacks-width").cycle(picker, true)
+						end,
 					-- Open the selected commit in Diffview (commit vs its parent).
 					diffview_open = function(picker, item)
 						if not (item and item.commit) then
@@ -134,6 +144,25 @@ return {
 							},
 						},
 					},
+					git_branches = {
+						-- Show full branch name without truncation (default is 30 chars,
+						-- too short for long naming-policy branches).
+						format = function(item, picker)
+							local a = Snacks.picker.util.align
+							local ret = {} ---@type snacks.picker.Highlight[]
+							if item.current then
+								ret[#ret + 1] = { a("", 2), "SnacksPickerGitBranchCurrent" }
+							else
+								ret[#ret + 1] = { a("", 2) }
+							end
+							if item.detached then
+								ret[#ret + 1] = { "(detached HEAD)", "SnacksPickerGitDetached" }
+							else
+								ret[#ret + 1] = { item.branch or "", "SnacksPickerGitBranch" }
+							end
+							return ret
+						end,
+					},
 					git_status = {
 						win = {
 							input = {
@@ -164,7 +193,14 @@ return {
 							["<C-Down>"] = { "history_forward", mode = { "i", "n" } },
 							["<C-Up>"] = { "history_back", mode = { "i", "n" } },
 							["<C-c>"] = { "cancel", mode = "i" },
-							["<C-w>"] = { "<c-s-w>", mode = { "i" }, expr = true, desc = "delete word" },
+							-- disable the stock <C-w> "delete word" expr map
+							-- (defaults.lua): it has nowait, so it fires instantly
+							-- on <C-w> in insert mode and swallows the prefix of
+							-- <c-w>>/<c-w>< below. Must be false, not just absent
+							-- -- absent keys are deep-merged back from the stock
+							-- defaults. nvim's builtin i_CTRL-W still deletes a
+							-- word (word-level, after timeoutlen).
+							["<C-w>"] = false,
 							["<CR>"] = { "confirm", mode = { "n", "i" } },
 							["<Tab>"] = { "list_down", mode = { "i", "n" } },
 							["<Esc>"] = "cancel",
@@ -206,6 +242,12 @@ return {
 							["<c-w>J"] = "layout_bottom",
 							["<c-w>K"] = "layout_top",
 							["<c-w>L"] = "layout_right",
+							-- list width cycle (toggle_list_width actions above); no desc on
+							-- purpose -- the help view has a fixed width and truncates.
+							-- <c-w>< narrows the list stepwise (normal -> half ->
+							-- collapsed), <c-w>> widens it back toward normal.
+							["<c-w><"] = { "toggle_list_width", mode = { "i", "n" } },
+							["<c-w>>"] = { "toggle_list_width_back", mode = { "i", "n" } },
 							["?"] = "toggle_help_input",
 							["G"] = "list_bottom",
 							["gg"] = "list_top",
@@ -213,6 +255,12 @@ return {
 							["k"] = "list_up",
 							["q"] = "cancel",
 							["<a-a>"] = { "sidekick_send", mode = { "n", "i" }, },
+						},
+					},
+					list = {
+						keys = {
+							["<c-w><"] = { "toggle_list_width", mode = { "i", "n" } },
+							["<c-w>>"] = { "toggle_list_width_back", mode = { "i", "n" } },
 						},
 					},
 				},
@@ -244,17 +292,19 @@ return {
 				-- + git show preview). <leader>fl still shows the full log.
 				require("lars.snacks-rebase").open_todo()
 			end, desc = "Rebase TODO (in-progress steps)" },
-			{ "<leader>fb", function() require("lars.snacks-submodule").open("git_branches") end, desc = "Git Log (submodule-aware)" },
+			{ "<leader>fb", function() require("lars.snacks-submodule").open("git_branches", { all = true }) end, desc = "Git Branches (submodule-aware)" },
+			{ "<leader>fB", function() require("lars.snacks-submodule").open("git_branches") end, desc = "Git Branches (local only)" },
 			{ "<leader>fS", function() require("lars.snacks-submodule").open("git_status") end, desc = "Git Status (submodule-aware)" },
 			{ "<leader>fc", function() Snacks.picker.git_log_file() end,                          desc = "Git Log (submodule-aware)" },
-			{ "<leader>fB", function() Snacks.gitbrowse() end,                                    desc = "Git Browse",               mode = { "n", "v" } },
+			{ "<leader>gh", function() Snacks.gitbrowse() end,                                    desc = "Git Browse",               mode = { "n", "v" } },
 			{ "<leader>fh", function() Snacks.picker.help() end,                                  desc = "Help Pages" },
 			{ "<leader>fk", function() Snacks.picker.keymaps() end,                               desc = "Keymaps" },
 			{ "<leader>fr", function() Snacks.picker.resume() end,                                desc = "Resume" },
 			{ "<leader>fq", function() Snacks.picker.qflist() end,                                desc = "Quickfix List" },
 			{ "<leader>fp", function() Snacks.picker.projects() end,                              desc = "Projects" },
 			{ "<leader>fd", function() Snacks.picker.diagnostics() end,                           desc = "Diagnostics" },
-			{ "<leader>fu", function() Snacks.picker.buffers() end,                               desc = "Diagnostics" },
+			{ "<leader>fu", function() Snacks.picker.buffers() end,                               desc = "Buffers" },
+			{ "gr", function() Snacks.picker.lsp_references() end, desc = "LSP references (picker)" },
 		},
 	},
 }
