@@ -346,7 +346,7 @@ return {
                 end)(),
                 win = {
                     layout = "right",
-                    split = { width = 80 },
+                    split = { width = 120 },
                     -- Buffer-local <Esc> in the CLI's terminal buffer that
                     -- forwards a literal ESC byte directly to the CLI's job
                     -- channel via nvim_chan_send. This bypasses nvim's

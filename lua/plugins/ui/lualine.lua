@@ -28,10 +28,12 @@ return {
 				lualine_b = {
 					'branch',
 					-- "⟳ rebase 2/4" while a rebase is in progress, hidden otherwise.
-					{
-						function() return require("lars.snacks-rebase").lualine() end,
-						color = { fg = '#ffb86c' }, -- dracula orange
-					},
+					-- Disabled: the component causes noticeable performance problems
+					-- (it re-runs git on every statusline refresh). Revisit later.
+					-- {
+					-- 	function() return require("lars.snacks-rebase").lualine() end,
+					-- 	color = { fg = '#ffb86c' }, -- dracula orange
+					-- },
 					'diff',
 					'diagnostics',
 				},
