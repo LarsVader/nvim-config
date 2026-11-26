@@ -340,6 +340,22 @@ describe("plugin keymaps", function()
         end)
     end)
 
+    describe("xaml image preview", function()
+        it("<M-i> registered buffer-locally in xaml filetype", function()
+            local buf = vim.api.nvim_create_buf(false, true)
+            vim.bo[buf].filetype = "xaml"
+            local found = false
+            for _, km in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+                if km.lhs == "<M-i>" then
+                    found = true
+                    break
+                end
+            end
+            vim.api.nvim_buf_delete(buf, { force = true })
+            assert.is_true(found, "<M-i> buffer-local keymap not set for xaml filetype")
+        end)
+    end)
+
     describe("sidekick", function()
         local keys = {
             { "<C-,>", "toggle current CLI" },

@@ -56,6 +56,41 @@ vim.api.nvim_create_autocmd("FileType", {
 	end,
 })
 
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("XamlImagePreview", {}),
+	pattern = "xaml",
+	callback = function(ev)
+		vim.keymap.set('n', '<M-i>', function()
+			local xaml_buf = ev.buf
+			local xaml_win = vim.api.nvim_get_current_win()
+
+			local xaml_path = vim.api.nvim_buf_get_name(xaml_buf)
+			local xp = require('lars.xaml-preview')
+			local png_path, err = xp.to_png(xaml_path)
+			if not png_path then
+				vim.notify('xaml2png: ' .. (err or ''), vim.log.levels.ERROR)
+				return
+			end
+
+			xp.seed_identify_cache(png_path)
+
+			local png_buf = vim.fn.bufadd(png_path)
+			vim.bo[png_buf].buflisted = true
+			vim.api.nvim_win_set_buf(xaml_win, png_buf)
+			vim.schedule(function()
+				if vim.api.nvim_buf_is_valid(png_buf) then
+					require('snacks.image.buf').attach(png_buf)
+				end
+			end)
+
+			vim.keymap.set('n', '<M-i>', function()
+				require('snacks.image.placement').clean()
+				vim.api.nvim_win_set_buf(xaml_win, xaml_buf)
+			end, { buffer = png_buf, desc = 'XAML: back to XAML source' })
+		end, { buffer = ev.buf, desc = 'XAML: toggle image preview' })
+	end,
+})
+
 local function help_to_float(buf)
 	-- Only act on help buffers (BufWinEnter fires for every buffer).
 	if vim.bo[buf].filetype ~= "help" then return end
