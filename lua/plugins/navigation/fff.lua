@@ -42,6 +42,7 @@ return {
 		{
 			"fs",
 			function() require('fff').live_grep({ query = vim.fn.expand("<cword>") }) end,
+            mode = { "n", "v" },
 			desc = 'Search current word',
 		},
 	},

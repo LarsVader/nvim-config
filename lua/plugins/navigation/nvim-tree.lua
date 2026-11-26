@@ -19,6 +19,10 @@ return {
 				},
 				filters = {
 					dotfiles = true,
+					custom = { "_output", "_intermediate", "%.tlog$", "_wpftmp$", "TestResults" },
+				},
+				filesystem_watchers = {
+					ignore_dirs = { "_output", "_intermediate", "%.tlog$", "_wpftmp$", "TestResults" },
 				},
 			})
 			vim.keymap.set('n', '<leader>tc', '<cmd>NvimTreeCollapse <CR>', { desc='collapse all folder in file tree view' })
