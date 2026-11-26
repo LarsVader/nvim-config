@@ -85,6 +85,19 @@ describe("cppcli_goto_source.is_metadata_as_source", function()
         f:close()
         assert.equals("Foo", m.is_metadata_as_source(p))
     end)
+
+    it("handles a UTF-8 BOM before the #region line (Roslyn emits BOM)", function()
+        local dir = tmpdir
+            .. "/MetadataAsSource/h1/DecompilationMetadataAsSourceFileProvider/h2"
+        vim.fn.mkdir(dir, "p")
+        local p = dir .. "/BomAssembly.cs"
+        local f = io.open(p, "wb") -- binary so we can write exact BOM bytes
+        f:write("\xEF\xBB\xBF") -- UTF-8 BOM
+        f:write("#region Assembly BomAssembly, Version=1.0.0.0, Culture=neutral\n")
+        f:write("// decompiled\n")
+        f:close()
+        assert.equals("BomAssembly", m.is_metadata_as_source(p))
+    end)
 end)
 
 describe("cppcli_goto_source._parse_vimgrep", function()

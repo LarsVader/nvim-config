@@ -5,6 +5,15 @@ return {
 		dependencies = { 'williamboman/mason.nvim', 'folke/noice.nvim' },
 		opts = {
 			filewatching = "roslyn",
+			broad_search = true,
+			choose_target = function(targets)
+				for _, target in ipairs(targets) do
+					if target:find("DentalCADWithDentalBase%.sln$") then
+						return target
+					end
+				end
+				return targets[1]
+			end,
 		},
 		config = function(_, opts)
 			require('roslyn').setup(opts)
@@ -12,7 +21,7 @@ return {
 			vim.api.nvim_create_user_command("CppCliUserFilesRefresh", function()
 				local m = require("lars.cppcli_user_files")
 				m.invalidate()
-				m.ensure_for_buffer(0)
+				m.ensure_for_buffer(0, { force = true })
 			end, {
 				desc = "Re-scan workspace and regen .user files for C++/CLI projects",
 			})
@@ -62,6 +71,9 @@ return {
 			-- Override LSP-level settings via vim.lsp.config (merged with
 			-- the defaults from roslyn.nvim's lsp/roslyn.lua)
 			vim.lsp.config('roslyn', {
+				-- VS/MSVC env shared with axsg_lsp — see lua/lars/vsenv.lua
+				-- (per-PC overrides live in gitignored lua/lars/local.lua).
+				cmd_env = require('lars.vsenv').env(),
 				capabilities = require('cmp_nvim_lsp').default_capabilities(),
 				settings = {
 					["csharp|inlay_hints"] = {
@@ -81,6 +93,10 @@ return {
 					["csharp|code_lens"] = {
 						dotnet_enable_references_code_lens = true,
 						dotnet_enable_tests_code_lens = true,
+					},
+					["csharp|completion"] = {
+						dotnet_show_completion_items_from_unimported_namespaces = true,
+						dotnet_provide_regex_completions = true,
 					},
 				},
 			})

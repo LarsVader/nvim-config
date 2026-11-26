@@ -78,20 +78,26 @@ vim.lsp.config("axsg_lsp", {
 	cmd = { cmd_path },
 	filetypes = { "xaml" },
 	root_dir = function(bufnr, on_dir)
-		local root = vim.fs.root(bufnr, function(name)
-			return name:match("%.sln$") or name:match("%.csproj$")
+		-- Prefer .sln root (solution-level) so cross-project types resolve.
+		-- Fall back to .csproj if no solution is found above the buffer.
+		local sln_root = vim.fs.root(bufnr, function(name)
+			return name:match("%.sln$")
 		end)
-		if root then
-			on_dir(root)
+		if sln_root then
+			on_dir(sln_root)
+			return
+		end
+		local csproj_root = vim.fs.root(bufnr, function(name)
+			return name:match("%.csproj$")
+		end)
+		if csproj_root then
+			on_dir(csproj_root)
 		end
 	end,
 	-- capabilities provided globally via vim.lsp.config('*') (see nvim-lsp-config.lua)
-	cmd_env = {
-		VCTargetsPath = "C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/MSBuild/Microsoft/VC/v180/",
-		MSBuildSDKsPath = "C:/Program Files/dotnet/sdk/10.0.201/Sdks",
-		DOTNET_HOST_PATH = "C:/Program Files/dotnet/dotnet.exe",
-		MSBuildExtensionsPath = "C:/Program Files/dotnet/sdk/10.0.201/",
-	},
+	-- VS/MSVC env shared with roslyn — see lua/lars/vsenv.lua
+	-- (per-PC overrides live in gitignored lua/lars/local.lua).
+	cmd_env = require('lars.vsenv').env(),
 })
 
 vim.lsp.enable("axsg_lsp")

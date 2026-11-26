@@ -53,7 +53,7 @@ function M.is_metadata_as_source(path)
     for _ = 1, 20 do
         local line = f:read("*l")
         if not line then break end
-        local m_asm = line:match("^#region%s+Assembly%s+([^,%s]+)")
+        local m_asm = line:match("#region%s+Assembly%s+([^,%s]+)")
         if m_asm then
             asm = m_asm
             break

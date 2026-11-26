@@ -385,8 +385,6 @@ function M._open_picker(picker_name, git_root, submodules, current_sm, base_opts
     local base_title = default_titles[picker_name] or picker_name
     local prompt_title = string.format("%s [%s]", base_title, sm_label(current_sm))
 
-    -- git ls-files: --recurse-submodules and --others are incompatible, so we
-    -- combine two commands via bash to get tracked (incl. submodule) + untracked files.
     local sm_opts = vim.deepcopy(base_opts or {})
     if picker_name == "git_files" then
         sm_opts.git_command = M._git_files_command()
@@ -572,10 +570,17 @@ function M._open_picker(picker_name, git_root, submodules, current_sm, base_opts
 end
 
 --- Build a git_command that lists tracked files (incl. submodules) + untracked files.
---- git ls-files --recurse-submodules and --others are incompatible, so we use bash
---- to run both and deduplicate.
+--- git ls-files --recurse-submodules and --others are incompatible, so we run both
+--- and combine. Uses cmd on Windows, bash elsewhere (telescope's job spawner
+--- doesn't handle bash pipes reliably on Windows).
 ---@return string[]
 function M._git_files_command()
+    if vim.fn.has("win32") == 1 then
+        return {
+            "cmd", "/c",
+            "git ls-files --exclude-standard --cached --recurse-submodules & git ls-files --exclude-standard --others",
+        }
+    end
     return {
         "bash", "-c",
         "{ git ls-files --exclude-standard --cached --recurse-submodules; git ls-files --exclude-standard --others; } | sort -u",
@@ -1162,7 +1167,6 @@ function M.wrap_git_picker(picker_name, base_opts)
 
         local submodules = M.get_submodules(git_root)
         if #submodules <= 1 then
-            -- No submodules — plain picker with untracked files included
             local plain_opts = base_opts
             if picker_name == "git_files" then
                 plain_opts = vim.tbl_deep_extend("force", base_opts or {}, {
