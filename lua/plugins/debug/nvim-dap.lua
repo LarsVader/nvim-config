@@ -356,6 +356,66 @@ return {
 
 			-- Also register mixdbg config for C# files
 			-- so it appears in the picker for both languages.
+			-- Extract command-line arguments from the
+			-- nearest launchSettings.json (same source
+			-- the GNUmakefile run targets use). Searches
+			-- upward from cwd for any Properties/
+			-- launchSettings.json inside a directory that
+			-- contains a .csproj file.
+			local function extract_launch_args()
+				local cwd = vim.fn.getcwd():gsub('\\', '/')
+				-- Find all launchSettings.json via shallow
+				-- glob (Properties/ is always a direct child
+				-- of the project directory).
+				local patterns = {
+					cwd .. '/*/Properties'
+						.. '/launchSettings.json',
+					cwd .. '/*/*/Properties'
+						.. '/launchSettings.json',
+					cwd .. '/Properties'
+						.. '/launchSettings.json',
+				}
+				for _, pat in ipairs(patterns) do
+					for _, path in ipairs(
+						vim.fn.glob(pat, false, true)) do
+						-- Only use it if its parent project
+						-- dir has a .csproj (not a test proj)
+						local proj_dir = vim.fn.fnamemodify(
+							path, ':h:h'):gsub('\\', '/')
+						local csprojs = vim.fn.glob(
+							proj_dir .. '/*.csproj',
+							false, true)
+						if #csprojs > 0 then
+							local ok, data = pcall(
+								vim.fn.json_decode,
+								table.concat(
+									vim.fn.readfile(path),
+									'\n'))
+							if ok
+								and data
+								and data.profiles then
+								for _, profile in pairs(
+									data.profiles) do
+									local cl =
+										profile.commandLineArgs
+									if cl and cl ~= '' then
+										local args = {}
+										for arg in
+											cl:gmatch('%S+')
+										do
+											table.insert(
+												args, arg)
+										end
+										return args
+									end
+								end
+							end
+						end
+					end
+				end
+				return {}
+			end
+
 			local mixdbg_config = {
 				name = "Mixed C#/C++ (mixdbg)",
 				type = "mixdbg",
@@ -370,6 +430,7 @@ return {
 						vim.fn.getcwd() .. '/',
 						'file')
 				end,
+				args = extract_launch_args,
 				cwd = function()
 					local dll = find_cs_dll()
 					if dll then
@@ -381,6 +442,11 @@ return {
 			}
 			table.insert(dap.configurations.cpp, mixdbg_config)
 			table.insert(dap.configurations.cs, mixdbg_config)
+			-- xaml buffers can launch the C# app as well; the per-filetype
+			-- table doesn't exist until first assigned (and a nil insert
+			-- would abort the rest of this setup, incl. the attach config).
+			dap.configurations.xaml = dap.configurations.xaml or {}
+			table.insert(dap.configurations.xaml, mixdbg_config)
 
 			-- Attach variant: pick a running process (or
 			-- enter a PID manually) and attach mixdbg.
