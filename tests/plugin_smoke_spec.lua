@@ -664,6 +664,34 @@ describe("plugin smoke tests", function()
             M.setup()
             vim.fn.delete(tmp, "rf")
             assert.is_true(ok, "smartargs setup errored: " .. tostring(err))
+
+    describe("intelephense (PHP)", function()
+        it("registers php filetype for .php extension", function()
+            local ft = vim.filetype.match({ filename = "index.php" })
+            assert.equals("php", ft, ".php should be detected as php filetype")
+        end)
+
+        it("intelephense is registered via vim.lsp.config", function()
+            local cfg = vim.lsp.config["intelephense"]
+            assert.is_not_nil(cfg, "intelephense should be registered in vim.lsp.config")
+        end)
+
+        it("intelephense config has correct filetypes", function()
+            local cfg = vim.lsp.config["intelephense"]
+            assert.same({ "php" }, cfg.filetypes)
+        end)
+
+        it("intelephense cmd resolves via Mason to intelephense binary", function()
+            local cfg = vim.lsp.config["intelephense"]
+            assert.equals("table", type(cfg.cmd), "cmd should be a table")
+            assert.truthy(cfg.cmd[1]:match("intelephense"),
+                "cmd should reference intelephense, got: " .. tostring(cfg.cmd[1]))
+        end)
+
+        it("intelephense cmd passes --stdio", function()
+            local cfg = vim.lsp.config["intelephense"]
+            assert.equals("--stdio", cfg.cmd[2],
+                "intelephense should be launched with --stdio")
         end)
     end)
 end)

@@ -56,6 +56,7 @@ return {
 - **C/C++**: codelldb debug adapter
 - **Lua**: lua_ls (configured via `vim.lsp.config`) + lazydev.nvim for Neovim API completion
 - **XAML**: axsg-lsp (XamlToCSharpGenerator, dotnet tool, stdio transport)
+- **PHP**: intelephense LSP via Mason (configured via `vim.lsp.config`)
 
 ## Testing (MANDATORY)
 
